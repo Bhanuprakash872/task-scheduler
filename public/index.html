@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Task Scheduler Dashboard</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 800px;
+      margin: 40px auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    h1 { color: #333; }
+    .form-group {
+      margin-bottom: 15px;
+    }
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: bold;
+    }
+    input, textarea {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      box-sizing: border-box;
+    }
+    button {
+      background: #4CAF50;
+      color: white;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+    button:hover { background: #45a049; }
+    #notifications {
+      margin-top: 30px;
+    }
+    .notification {
+      background: #fff3cd;
+      border: 1px solid #ffc107;
+      padding: 15px;
+      border-radius: 4px;
+      margin-bottom: 10px;
+    }
+    #taskList {
+      margin-top: 30px;
+    }
+    .task-item {
+      background: white;
+      padding: 15px;
+      border-radius: 4px;
+      margin-bottom: 10px;
+      border-left: 4px solid #4CAF50;
+    }
+    .task-item.completed {
+      border-left-color: #999;
+      opacity: 0.7;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Task Scheduler Dashboard</h1>
+
+  <!-- Create Task Form -->
+  <div>
+    <h2>Create New Task</h2>
+    <div class="form-group">
+      <label>Title:</label>
+      <input type="text" id="title" placeholder="Enter task title" />
+    </div>
+    <div class="form-group">
+      <label>Description:</label>
+      <textarea id="description" placeholder="Enter task description" rows="3"></textarea>
+    </div>
+    <div class="form-group">
+      <label>Scheduled Time:</label>
+      <input type="datetime-local" id="scheduledTime" />
+    </div>
+    <button onclick="createTask()">Schedule Task</button>
+  </div>
+
+  <!-- Notifications Area -->
+  <div id="notifications">
+    <h2>Notifications</h2>
+    <p id="noNotifications">No notifications yet.</p>
+  </div>
+
+  <!-- Task List -->
+  <div id="taskList">
+    <h2>All Tasks</h2>
+    <div id="tasks"></div>
+  </div>
+
+  <!-- Socket.io client (loaded from our server) -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    // Connect to Socket.io server
+    const socket = io();
+
+    // Listen for real-time notifications from server
+    socket.on('taskNotification', (data) => {
+      const notifArea = document.getElementById('notifications');
+      const noNotif = document.getElementById('noNotifications');
+      if (noNotif) noNotif.remove();
+
+      const notif = document.createElement('div');
+      notif.className = 'notification';
+      notif.innerHTML = `<strong>🔔 ${data.message}</strong><br>Time: ${new Date().toLocaleTimeString()}`;
+      notifArea.appendChild(notif);
+
+      // Also reload task list to show updated status
+      loadTasks();
+    });
+
+    // Create a new task
+    async function createTask() {
+      const title = document.getElementById('title').value;
+      const description = document.getElementById('description').value;
+      const scheduledTime = document.getElementById('scheduledTime').value;
+
+      if (!title || !description || !scheduledTime) {
+        alert('Please fill in all fields');
+        return;
+      }
+
+      const response = await fetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, description, scheduledTime })
+      });
+
+      if (response.ok) {
+        alert('Task scheduled successfully!');
+        document.getElementById('title').value = '';
+        document.getElementById('description').value = '';
+        document.getElementById('scheduledTime').value = '';
+        loadTasks();
+      } else {
+        alert('Error creating task');
+      }
+    }
+
+    // Load all tasks from the API
+    async function loadTasks() {
+      const response = await fetch('/api/tasks');
+      const tasks = await response.json();
+
+      const taskDiv = document.getElementById('tasks');
+      taskDiv.innerHTML = '';
+
+      if (tasks.length === 0) {
+        taskDiv.innerHTML = '<p>No tasks yet.</p>';
+        return;
+      }
+
+      tasks.forEach(task => {
+        const div = document.createElement('div');
+        div.className = `task-item ${task.status === 'completed' ? 'completed' : ''}`;
+        div.innerHTML = `
+          <strong>${task.title}</strong>
+          <p>${task.description}</p>
+          <small>Scheduled: ${new Date(task.scheduledTime).toLocaleString()}</small>
+          <small> | Status: <strong>${task.status}</strong></small>
+        `;
+        taskDiv.appendChild(div);
+      });
+    }
+
+    // Load tasks when page opens
+    loadTasks();
+  </script>
+
+</body>
+</html>
